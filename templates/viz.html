@@ -1,0 +1,241 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Books & Users Visualization (Flask)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; }
+    #toolbar { position: absolute; top: 8px; left: 8px; z-index: 9999; background: rgba(255,255,255,0.95); padding:8px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.12); }
+    button { padding:6px 10px; margin-right:6px; }
+    svg { width:100vw; height:100vh; display:block; background: #ffffff; }
+    .node circle { stroke: #333; stroke-width: 1px; }
+    .book { fill: #ffd166; }
+    .user { fill: #06d6a0; }
+    .label { font-size: 11px; pointer-events: none; }
+    .faded { opacity: 0.06; }
+    /* recommended: warmer orange fill + stroke */
+    .recommended { stroke: #000; stroke-width: 2px; fill: #000 !important; }
+    /* read: distinct reddish color so user's read books stand out */
+    .read { fill: #ff6b6b !important; stroke: #c0392b; stroke-width: 1.5px; }
+    /* tooltip */
+    #tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(255,255,255,0.96);
+      border: 1px solid #ddd;
+      padding: 8px;
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+      font-size: 13px;
+      max-width: 320px;
+      display: none;
+      z-index: 10000;
+      line-height:1.2;
+    }
+  </style>
+</head>
+<body>
+<div id="toolbar">
+  Active user: <select id="activeUserSelect"></select>
+  <button id="toggleShow">Show only active + recommended</button>
+  Method:
+  <select id="methodSelect">
+    <option value="hybrid">hybrid</option>
+    <option value="genre">genre</option>
+    <option value="popularity">popularity</option>
+  </select>
+</div>
+<div id="tooltip"></div>
+<svg id="canvas"></svg>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+(async function(){
+  const svg = d3.select("#canvas");
+  const width = window.innerWidth, height = window.innerHeight;
+  const g = svg.append("g");
+  const tooltip = d3.select("#tooltip"); // Get tooltip div
+
+  // load from Flask API
+  const books = await fetch('/api/books').then(r=>r.json());
+  const users = await fetch('/api/users').then(r=>r.json());
+  const links = await fetch('/api/links').then(r=>r.json());
+
+  // MODIFICATION: Use spread operator to include all fetched fields
+  const bookNodes = books.map(d => ({ ...d, id: 'b' + d.book_id, type: 'book', title: d.display_title, score: +d.popularity_score }));
+  const userNodes = users.map(d => ({ ...d, id: 'u' + d.user_id, type: 'user', title: d.name }));
+  const nodes = userNodes.concat(bookNodes);
+
+  // convert links to use node objects (d3.forceLink will map to objects by id)
+  const simLinks = links.map(l=>({source: l.source, target: l.target, rating: l.rating}));
+
+  const simulation = d3.forceSimulation(nodes)
+      .force("charge", d3.forceManyBody().strength(d => d.type==='user' ? -200 : -30))
+      .force("link", d3.forceLink(simLinks).id(d=>d.id).distance(60).strength(0.6))
+      .force("center", d3.forceCenter(width/2, height/2))
+      .force("collision", d3.forceCollide().radius(d => d.type==="user"?16:8));
+
+  const link = g.append("g")
+    .attr("stroke","#999")
+    .attr("stroke-opacity",0.25)
+    .selectAll("line")
+    .data(simLinks)
+    .join("line")
+    .attr("stroke-width",1);
+
+  const node = g.append("g")
+    .selectAll("g")
+    .data(nodes)
+    .join("g")
+    .attr("class","node")
+    .call(drag(simulation));
+
+  node.append("circle")
+    .attr("r", d => d.type==="user"?10:6)
+    .attr("class", d=>d.type);
+
+  // show text labels ONLY for user nodes (people). Hide book titles on the canvas.
+  node.append("text")
+    .attr("class","label")
+    .attr("x",12)
+    .attr("y",4)
+    .text(function(d){ return d.type==='user' ? (d.name || d.title || d.display_title || '') : ''; });
+
+  // MODIFICATION: Remove the old <title> tooltip and add mouse events for the custom tooltip
+  node.on("mouseover", function(event, d) {
+      tooltip.style("display", "block");
+      let htmlContent = '';
+      if (d.type === 'book') {
+          const t = d.title || d.display_title || 'Unknown title';
+          const a = d.author || 'Unknown author';
+          const g = d.genre || 'Unknown genre';
+          const y = d.year ? `<strong>Year:</strong> ${d.year}<br>` : '';
+          const lang = d.language ? `<strong>Language:</strong> ${d.language}<br>` : '';
+          const score = d.score ? `<strong>Popularity:</strong> ${d.score.toFixed(2)}<br>` : '';
+          htmlContent = `<strong>Title:</strong> ${t}<br><strong>Author:</strong> ${a}<br><strong>Genre:</strong> ${g}<br>${y}${lang}${score}`;
+      } else { // user node
+          const uname = d.name || d.title || 'User';
+          const prefs = d.preferred_genres ? `<strong>Genres:</strong> ${d.preferred_genres.replace(/;/g, ', ')}<br>` : '';
+          const country = d.country ? `<strong>Country:</strong> ${d.country}<br>` : '';
+          htmlContent = `<strong>User:</strong> ${uname}<br>${prefs}${country}`;
+      }
+      tooltip.html(htmlContent.replace(/<br>$/, '')); // remove trailing <br>
+  })
+  .on("mousemove", function(event) {
+      tooltip.style("left", (event.pageX + 15) + "px")
+             .style("top", (event.pageY + 10) + "px");
+  })
+  .on("mouseout", function() {
+      tooltip.style("display", "none");
+  });
+
+
+  simulation.on("tick", () => {
+    link.attr("x1", d => d.source.x)
+        .attr("y1", d => d.source.y)
+        .attr("x2", d => d.target.x)
+        .attr("y2", d => d.target.y);
+    node.attr("transform", d => `translate(${d.x},${d.y})`);
+  });
+
+  // populate active user select
+  const activeSelect = d3.select("#activeUserSelect");
+  activeSelect.selectAll("option")
+    .data(userNodes)
+    .join("option")
+    .attr("value", d => d.id)
+    .text(d => d.title);
+
+  let activeUserId = userNodes.length>0 ? userNodes[0].id : null;
+  activeSelect.on("change", function(){
+    activeUserId = this.value;
+    highlightActive();
+  });
+
+  // fetch recommendations from Flask
+  async function getRecs(userId, method='hybrid'){
+    const uid = userId.replace('u','');
+    const res = await fetch(`/api/recommend/${uid}?method=${method}`);
+    const arr = await res.json();
+    return arr.map(bid => 'b'+bid);
+  }
+
+  // highlight logic
+  let showOnlyMode = false;
+  const toggleBtn = d3.select("#toggleShow");
+  toggleBtn.on("click", function(){
+    showOnlyMode = !showOnlyMode;
+    toggleBtn.text(showOnlyMode ? "Show full graph" : "Show only active + recommended");
+    highlightActive();
+  });
+
+  const methodSelect = d3.select("#methodSelect");
+
+  async function highlightActive(){
+    if(!activeUserId) return;
+    node.classed("faded", false);
+    // reset classes
+    node.select("circle").classed("recommended", false).classed("read", false);
+    link.classed("faded", false);
+
+    const recs = await getRecs(activeUserId, methodSelect.node().value);
+
+    // compute which books are read by this user using simLinks (works whether source/target are ids or objects)
+    const reads = simLinks.map(l=>{
+      const s = (l.source && l.source.id) ? l.source.id : l.source;
+      const t = (l.target && l.target.id) ? l.target.id : l.target;
+      if(s === activeUserId) return t;
+      if(t === activeUserId) return s;
+      return null;
+    }).filter(x=>x!==null);
+
+    // visual changes when not in "showOnlyMode"
+    if(!showOnlyMode){
+      node.select("circle").attr("r", d => d.id===activeUserId ? 14 : (d.type==='user'?10:6));
+      // mark recommended and read nodes with classes (styles defined in CSS)
+      node.filter(d => recs.indexOf(d.id)!==-1).select("circle").classed("recommended", true);
+      node.filter(d => reads.indexOf(d.id)!==-1).select("circle").classed("read", true);
+      return;
+    }
+
+    // show-only mode: fade everything except active user, recommended and read
+    node.classed("faded", d => !(d.id === activeUserId || recs.indexOf(d.id)!==-1 || reads.indexOf(d.id)!==-1));
+    link.classed("faded", l => {
+      const s = (l.source && l.source.id) ? l.source.id : l.source;
+      const t = (l.target && l.target.id) ? l.target.id : l.target;
+      return !(s === activeUserId || t === activeUserId || recs.indexOf(s)!==-1 || recs.indexOf(t)!==-1);
+    });
+
+    // still color recommended and read nodes
+    node.select("circle").classed("recommended", d => recs.indexOf(d.id)!==-1);
+    node.select("circle").classed("read", d => reads.indexOf(d.id)!==-1);
+  }
+
+// clicking a user sets active
+  node.on("click", function(event, d){
+    if(d.type === 'user'){
+      activeUserId = d.id;
+      activeSelect.node().value = d.id;
+      highlightActive();
+    }
+  });
+
+  // resize handler
+  window.addEventListener('resize', function(){
+    const w = window.innerWidth, h = window.innerHeight;
+    svg.attr("width", w).attr("height", h);
+    simulation.force("center", d3.forceCenter(w/2, h/2));
+    simulation.alpha(0.3).restart();
+  });
+
+  function drag(sim) {
+    function dragstarted(event, d) { if (!event.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; }
+    function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+    function dragended(event, d) { if (!event.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }
+    return d3.drag().on("start", dragstarted).on("drag", dragged).on("end", dragended);
+  }
+
+})();
+</script>
+</body>
+</html>

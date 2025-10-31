@@ -1,0 +1,13 @@
+user_id,name,age,country,preferred_genres,signup_date
+1,Alice,59,UK,Thriller,2021-06-06
+2,Bob,68,Kyrgyzstan,Fantasy;Horror,2023-09-23
+3,Carlos,45,Turkey,Nonfiction,2025-09-28
+4,Dina,57,Spain,Science Fiction;Nonfiction,2025-05-23
+5,Emre,42,Russia,Thriller;History,2020-06-04
+6,Fiona,54,USA,Nonfiction;Romance,2021-08-31
+7,George,47,Germany,Poetry,2018-06-30
+8,Hana,21,France,Poetry,2019-03-15
+9,Ibrahim,23,Brazil,Horror;Nonfiction,2018-10-01
+10,Julia,53,India,Nonfiction;Poetry,2018-12-14
+11,Ken,26,Canada,Young Adult,2020-03-02
+12,Lina,54,Italy,Poetry,2023-03-23
