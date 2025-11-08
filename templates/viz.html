@@ -53,8 +53,10 @@
 (async function(){
   const svg = d3.select("#canvas");
   const width = window.innerWidth, height = window.innerHeight;
-  const g = svg.append("g");
   const tooltip = d3.select("#tooltip"); // Get tooltip div
+
+  // Main container for zoom/pan
+  const g = svg.append("g");
 
   // load from Flask API
   const books = await fetch('/api/books').then(r=>r.json());
@@ -73,7 +75,9 @@
       .force("charge", d3.forceManyBody().strength(d => d.type==='user' ? -200 : -30))
       .force("link", d3.forceLink(simLinks).id(d=>d.id).distance(60).strength(0.6))
       .force("center", d3.forceCenter(width/2, height/2))
-      .force("collision", d3.forceCollide().radius(d => d.type==="user"?16:8));
+      .force("collision", d3.forceCollide().radius(d => d.type==="user"?16:8))
+      .force("x", d3.forceX(width / 2).strength(0.04)) // Pull nodes toward center X
+      .force("y", d3.forceY(height / 2).strength(0.04)); // Pull nodes toward center Y
 
   const link = g.append("g")
     .attr("stroke","#999")
@@ -170,6 +174,11 @@
   });
 
   const methodSelect = d3.select("#methodSelect");
+  // MODIFICATION: Add event listener to method select dropdown
+  methodSelect.on("change", function(){
+    highlightActive();
+  });
+
 
   async function highlightActive(){
     if(!activeUserId) return;
@@ -227,6 +236,15 @@
     simulation.force("center", d3.forceCenter(w/2, h/2));
     simulation.alpha(0.3).restart();
   });
+
+  // Zoom/Pan functionality
+  const zoom = d3.zoom()
+    .scaleExtent([0.2, 8]) // Set min/max zoom levels
+    .on("zoom", (event) => {
+        g.attr("transform", event.transform);
+    });
+
+  svg.call(zoom);
 
   function drag(sim) {
     function dragstarted(event, d) { if (!event.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; }

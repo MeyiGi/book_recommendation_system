@@ -5,7 +5,10 @@ from recommender import recommend_for_user
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 
-DATA_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(__file__).resolve().parent / 'data'
+print(DATA_DIR)
+# print("📂 Loading from:", DATA_DIR)
+
 books = pd.read_csv(DATA_DIR / 'books.csv').to_dict(orient='records')
 users = pd.read_csv(DATA_DIR / 'users.csv').to_dict(orient='records')
 interactions = pd.read_csv(DATA_DIR / 'interactions.csv').to_dict(orient='records')

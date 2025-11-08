@@ -1,7 +1,7 @@
 import pandas as pd
 from pathlib import Path
 
-DATA_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(__file__).resolve().parent / "data"
 books = pd.read_csv(DATA_DIR / 'books.csv')
 users = pd.read_csv(DATA_DIR / 'users.csv')
 interactions = pd.read_csv(DATA_DIR / 'interactions.csv')
